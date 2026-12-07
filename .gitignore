@@ -1,0 +1,10 @@
+# Downloaded on the Windows box, never committed
+rclone.exe
+# Holds the Google OAuth token: never commit
+rclone.conf
+upload.log
+staging/
+testzip/
+*.zip
+*.dbf
+*.fpt
