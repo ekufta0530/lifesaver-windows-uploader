@@ -1,10 +1,12 @@
-# Downloaded on the Windows box, never committed
-rclone.exe
-# Holds the Google OAuth token: never commit
-rclone.conf
+# Made on the Windows box, never committed
+config.txt
 upload.log
-staging/
-testzip/
+upload.old.log
+work/
+# Optional stand-ins for Windows' own tools
+curl.exe
+tar.exe
+# Customer data never goes in this repo
 *.zip
 *.dbf
 *.fpt

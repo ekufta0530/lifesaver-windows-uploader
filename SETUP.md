@@ -1,13 +1,13 @@
 # Nightly LifeSaver upload (Windows)
 
-Every night a scheduled task runs `upload.bat`. It copies the 9 LifeSaver data files
-to a staging folder, then uses [rclone](https://rclone.org) to upload them to a
-subfolder of a shared Google Drive folder, where the reporting side picks them up.
-Nothing gets installed: it's one folder holding two programs and a config file.
+Every night a scheduled task runs `upload.bat`. It copies the 9 LifeSaver data files,
+zips them, and sends the zip over HTTPS to the shop's reporting site. Nothing gets
+installed: it uses `curl` and `tar`, which come with Windows 10 (version 1803 or later)
+and Windows 11. The whole thing is one folder of batch files plus a config file.
 
-**You'll be sent two things separately** (they are not in this repo): the **folder ID**
-of the shared Drive folder, and the **Google account** to sign rclone in with. Wherever
-these steps say `<FOLDER_ID>`, use that ID.
+**You'll be sent two things separately** (they are not in this repo): the **upload URL**
+and the **upload token**. Treat the token like a password: anyone who has it can send
+data for this shop.
 
 These steps are for the shop PC. To try it on a spare machine first, follow the same
 steps with the changes in [Testing on a spare machine](#testing-on-a-spare-machine).
@@ -16,8 +16,11 @@ steps with the changes in [Testing on a spare machine](#testing-on-a-spare-machi
 
 ## Setup
 
-**1. Check Windows.** Run `winver`. Note the version, and whether Windows is 32- or
-64-bit (*Settings → System → About → System type*). You need both in step 3.
+**1. Check Windows.** Run `winver`: it must be Windows 11, or Windows 10 version 1803
+or later. In a Command Prompt, `curl --version` and `tar --version` should both print a
+version. If either says "not recognized", stop and tell us.
+
+The PC must be able to reach the upload URL's site on HTTPS (port 443).
 
 **2. Get this folder onto the PC as `C:\LifeSaverUpload`.** With Git for Windows:
 
@@ -25,110 +28,114 @@ steps with the changes in [Testing on a spare machine](#testing-on-a-spare-machi
 git clone <this repo's URL> C:\LifeSaverUpload
 ```
 
-Without Git: on GitHub, choose *Code → Download ZIP*, unzip it, and rename the
-folder to `C:\LifeSaverUpload`.
+Without Git: on GitHub, choose *Code → Download ZIP*, unzip it, and rename the folder
+to `C:\LifeSaverUpload`.
 
-**3. Get rclone.** Go to https://rclone.org/downloads/ and download
-"Windows, Intel/AMD 64 Bit". From the zip, copy **only `rclone.exe`** into
-`C:\LifeSaverUpload`.
-- On Windows 7 / 8 / 8.1, use the last version that runs there:
-  https://downloads.rclone.org/v1.63.1/ (`rclone-v1.63.1-windows-amd64.zip`, or
-  `-386` on 32-bit Windows).
+**3. Find the LifeSaver data folder.** It's the folder that contains `ticket.dbf`.
+Right-click the LifeSaver shortcut → Properties → *Start in*, or search the drives for
+`ticket.dbf`. **Don't use the shortcut target**: that's the program (`lifesaver.exe`),
+not the data. Note whether the folder is on this PC or on another PC / network drive;
+step 6 depends on it. For a network folder, use its full path as this PC sees it, for
+example `\\SERVER\LifeSaver`, not a mapped drive letter (scheduled tasks don't see
+mapped drives).
 
-**4. Connect rclone to Google Drive.** Open Command Prompt:
+**4. Fill in the settings.** In `C:\LifeSaverUpload`, copy `config.example.txt` to
+`config.txt` and open it in Notepad. Set:
+
+| Setting | Value |
+|---|---|
+| `DATA_DIR` | the folder from step 3 |
+| `UPLOAD_URL` | the upload URL you were sent |
+| `UPLOAD_TOKEN` | the token you were sent |
+
+No spaces around `=`, no quotes. `config.txt` is in `.gitignore`: never commit it.
+
+**5. Run it by hand.** Open Command Prompt:
 
 ```
 cd C:\LifeSaverUpload
-rclone config --config rclone.conf
+upload.bat
 ```
 
-Answer the prompts:
+It takes a minute or two. The last lines should be `OK: uploaded, HTTP 201` followed by
+the server's reply (it names the store and the tables it received). Everything is also in
+`C:\LifeSaverUpload\upload.log`. If it says `FAILED`, see
+[If it breaks](#if-it-breaks).
 
-| Prompt | Answer |
-|---|---|
-| New remote / quit | `n` |
-| name | `gdrive` |
-| Storage | `drive` (Google Drive) |
-| client_id, client_secret | press Enter (blank) |
-| scope | `1` (full access) |
-| service_account_file | Enter |
-| Edit advanced config? | `n` |
-| Use web browser to automatically authenticate? | `y`. A browser opens: sign in with the Google account you were given (it must be able to **edit** the shared folder) and click Allow. If no browser opens, copy the URL rclone prints into one. |
-| Configure as Shared Drive? | `n` |
-| Keep this remote? | `y`, then `q` |
+Running it twice is harmless: the server recognises data it already has.
 
-Then point it at the shared folder and confirm it can see it:
+**6. Schedule it.** In Command Prompt **as Administrator**:
 
 ```
-rclone config update gdrive root_folder_id <FOLDER_ID> --config rclone.conf
-rclone lsf gdrive: --config rclone.conf
+cd C:\LifeSaverUpload
+install.bat
 ```
 
-The second command should list the folder's contents (a few `LifeSaver` zip files). If it does, the sign-in and folder are right.
-
-`rclone.conf` now holds a Google sign-in token. It is in `.gitignore`: never commit it.
-
-**5. Find the LifeSaver data folder.** It's the folder that contains `ticket.dbf`.
-Right-click the LifeSaver shortcut → Properties → *Start in*, or search the drives for
-`ticket.dbf`. It may be on another PC or a network drive. In that case, use the path
-as this PC sees it, for example `\\SERVER\LifeSaver`. **Don't use the shortcut
-target**: that's the program (`lifesaver.exe`), not the data.
-
-Open `upload.bat` in Notepad and put that path in `SRC=`. Leave `DEST=gdrive:nightly`.
-
-**6. Run it.** Double-click `upload.bat`. When it's done, open
-`C:\LifeSaverUpload\upload.log`. It should end with `OK: uploaded to gdrive:nightly`.
-In Drive, the shared folder now has a `nightly` subfolder holding the 9 files.
-
-Run it a second time. rclone should upload nothing, because no files changed.
-
-**7. Schedule it.** In Command Prompt **as Administrator**:
+That runs the upload as SYSTEM, which is right when the data is on this PC. If the data
+is on another PC or a network drive, SYSTEM can't reach it: give a Windows account that
+can, and enter its password when asked (twice, once per task):
 
 ```
-schtasks /Create /TN "LifeSaver Upload" /TR "C:\LifeSaverUpload\upload.bat" /SC DAILY /ST 21:30 /RU %USERNAME% /RP
+install.bat SHOPPC\frontdesk
 ```
 
-Run it as a Windows account that can read the LifeSaver folder. It asks for that
-account's password, because the task runs whether or not anyone is logged in. 21:30
-is fine as long as the shop is closed by then.
+`install.bat` creates two tasks:
+- **LifeSaver Upload**: every night at 02:00 (change `AT` at the top of `install.bat`
+  before running it for a different time; pick one when the shop is closed).
+- **LifeSaver Upload (startup)**: 15 minutes after Windows starts, so a night the PC was
+  switched off is made up the next morning.
 
-Then open **Task Scheduler**, right-click *LifeSaver Upload*, choose **Run**, and
-confirm that a new `OK` block appears in `upload.log`. In the task's Properties:
-- On **Settings**, tick "Run task as soon as possible after a scheduled start is missed".
-- On **Conditions**, untick "Start the task only if the computer is on AC power".
+It also locks `config.txt` so only administrators and the task's account can read it.
+To change a setting later, open Notepad as Administrator.
 
-**8. Hand off.** Let the shop's contact know it's running. Within a few hours of the
+Then try the scheduled task:
+
+```
+schtasks /Run /TN "LifeSaver Upload"
+```
+
+After a minute or two, `upload.log` should end with a new `OK: uploaded` line.
+
+**7. Hand off.** Let the shop's contact know it's running. Within a few hours of the
 first upload they can confirm that the new data reached the reports.
+
+### Replacing the older Google Drive version
+
+If the earlier rclone-based version was set up on this PC, `install.bat` replaces its
+"LifeSaver Upload" task. Then delete `rclone.exe`, `rclone.conf` and `staging\` from the
+folder, and revoke rclone's Google access at https://myaccount.google.com/permissions
+(it shows up as "rclone").
 
 ---
 
 ## Testing on a spare machine
 
-Follow the same steps on any Windows machine (a home PC or an AWS host), with these
-changes:
+Follow the same steps on any Windows 10/11 machine, with these changes:
 
-- **Step 4:** any Google account with edit access to the folder works.
-- **Step 5:** instead of finding a data folder, double-click `get-test-data.bat`. It
-  downloads an earlier data upload from the shared folder and puts the 9 files in
-  `C:\LifeSaver`, which is already the `SRC` in `upload.bat`. Then set
-  `DEST=gdrive:test-aws` so the test stays out of `nightly`. Don't commit that edit.
-- **Afterward, clean up.** In Drive, delete the `test-aws` subfolder. On the test
-  machine, delete the task (`schtasks /Delete /TN "LifeSaver Upload" /F` as
-  Administrator) and the `C:\LifeSaverUpload` and `C:\LifeSaver` folders. Revoke
-  rclone's Google access at https://myaccount.google.com/permissions (it shows up as
-  "rclone"). On an AWS host, just terminate it.
-
-Never run `get-test-data.bat` on the shop PC.
+- **Tell us first.** A test upload lands in the shop's real inbox, and the newest upload
+  is what the reports show. Test only with a copy of the shop's own recent data, which
+  we'll send you, and with the URL and token we give you for testing.
+- **Step 3:** unzip the test data so the 9 files are in `C:\LifeSaver`, which is already
+  the `DATA_DIR` in `config.example.txt`.
+- **Afterward, clean up:** as Administrator run `uninstall.bat`, then delete
+  `C:\LifeSaverUpload` and `C:\LifeSaver`. We'll replace the test token so it stops
+  working.
 
 ---
 
-## If it breaks later
+## If it breaks
 
-Everything is logged in `C:\LifeSaverUpload\upload.log`, newest at the bottom.
+Everything is logged in `C:\LifeSaverUpload\upload.log`, newest at the bottom. Each run
+starts with `==== start` and ends with either `OK: uploaded` or a `FAILED:` line.
 
-- `FAILED: no ticket.dbf`: `SRC` is wrong, or the network drive wasn't connected.
-- `FAILED: robocopy`: the files were locked or unreachable. LifeSaver was still
-  open, or the server PC was off.
-- `FAILED: upload` with `invalid_grant` / `token expired`: Google sign-in lapsed
-  (for example, the account's password was changed). Re-run step 4 and say yes to
-  editing the existing `gdrive` remote, or delete `rclone.conf` and redo step 4.
+| `FAILED:` line says | What to do |
+|---|---|
+| `no ticket.dbf in ...` | `DATA_DIR` is wrong, or that folder couldn't be reached: the server PC was off, or the task runs as SYSTEM but the data is on the network (re-run `install.bat` with an account, step 6). |
+| `could not copy the tables` | The files were locked or unreachable. The robocopy lines just above say which. |
+| `config.txt has no DATA_DIR, or this Windows account cannot read config.txt` | After `install.bat`, only administrators and the task's account can read `config.txt`. Run `upload.bat` by hand from an Administrator Command Prompt. |
+| `HTTP 401` | `UPLOAD_TOKEN` or `UPLOAD_URL` is wrong, or the token was replaced. Ask us for the current one. |
+| `HTTP 400` | The server rejected the data; its reason is on the next line (usually a table missing). Sending it again won't help: check `DATA_DIR`. |
+| `HTTP 404` | `UPLOAD_URL` is wrong. |
+| `no good answer from the upload address after 6 tries` | No internet, or a firewall/proxy is blocking it. The curl error just above says which. Test with `curl -I <the site part of UPLOAD_URL>`. An error mentioning `CRYPT_E_REVOCATION_OFFLINE` means a firewall is blocking Windows' certificate checks. |
+| `the zip is ... over the 30 MB upload limit` | Tell us. |
+| `curl.exe not found` / `tar.exe not found` | Windows is older than Windows 10 version 1803. Tell us. |

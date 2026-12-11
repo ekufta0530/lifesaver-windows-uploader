@@ -1,0 +1,11 @@
+# LifeSaver upload settings. Copy this file to config.txt and fill in the three values.
+# One setting per line, no spaces around "=", no quotes. Lines starting with # are ignored.
+
+# The LifeSaver data folder: the one that holds ticket.dbf (not the folder with lifesaver.exe).
+# A network path works too, for example \\SERVER\LifeSaver (see SETUP.md, step 5).
+DATA_DIR=C:\LifeSaver
+
+# The upload address and token, sent to you separately. The token is a password: anyone who
+# has it can send data for this shop.
+UPLOAD_URL=https://<site>/api/upload/<store id>
+UPLOAD_TOKEN=<token>
