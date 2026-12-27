@@ -16,9 +16,8 @@ token is a password: anyone who has it can send data for this shop.
    [the ZIP](https://github.com/ekufta0530/lifesaver-windows-uploader/archive/refs/heads/main.zip),
    extract it, and rename the folder to `C:\LifeSaverUpload`.
 
-3. **Find the LifeSaver data folder:** the one containing `ticket.dbf` (usually not the
-   folder with `lifesaver.exe`). If it's on another PC or a server, use the UNC path, for
-   example `\\SERVER\LifeSaver`. Scheduled tasks can't see mapped drive letters.
+3. **Find the LifeSaver folder:** the one that contains `ticket.dbf`. See
+   [Finding the LifeSaver folder](#finding-the-lifesaver-folder) below.
 
 4. **Configure.** In `C:\LifeSaverUpload`, copy `config.example.txt` to `config.txt` and set:
    ```
@@ -53,6 +52,31 @@ Please don't test with other data: whatever is sent becomes what the shop's repo
 
 ---
 
+## Finding the LifeSaver folder
+
+LifeSaver usually keeps its program and its data in **one folder**, often something like
+`C:\LifeSaver`, though the drive and name vary. The quickest ways to find it:
+
+- Right-click the LifeSaver shortcut → **Properties** → **Start in**, or **Open File Location**.
+- Or search the drives for `ticket.dbf`.
+
+The right folder looks like this: a few hundred files, with `LifeSaver.exe`, many `.dbf`,
+`.fpt` and `.cdx` files, and some subfolders, all side by side. It must contain these 9
+files, which are the only ones the uploader reads and sends (capitalisation doesn't matter):
+
+```
+ticket.dbf   ticket.fpt   lifecust.dbf   billsum.dbf   bill.dbf
+payment.dbf  paydetail.dbf   moulding.dbf   mat.dbf
+```
+
+Everything else in the folder is ignored. `ticket.dbf` is usually the biggest file there
+(often tens of MB) and was modified today or recently. A small or old one is probably a backup copy: use the folder
+LifeSaver actually runs from.
+
+If the shop runs LifeSaver on more than one PC, the data is normally on one of them (or a
+server) and the others open it over the network. Point `DATA_DIR` at that shared folder by its
+UNC path, for example `\\FRONTDESK\LifeSaver`, and use `install.bat DOMAIN\user` (step 6).
+
 ## If it breaks
 
 Everything is logged in `C:\LifeSaverUpload\upload.log`, newest at the bottom. Each run
@@ -81,8 +105,7 @@ Running `upload.bat` twice is harmless: the server recognises data it already ha
 | `install.bat` | Run as Administrator: creates the two scheduled tasks and locks `config.txt`. Change `AT` at its top for a time other than 02:00. |
 | `uninstall.bat` | Removes the scheduled tasks. |
 
-Files uploaded: `ticket.dbf ticket.fpt lifecust.dbf billsum.dbf bill.dbf payment.dbf
-paydetail.dbf moulding.dbf mat.dbf`. Other files in the data folder are ignored.
+Files uploaded: the 9 listed in [Finding the LifeSaver folder](#finding-the-lifesaver-folder).
 
 Made on the Windows box and never in git: `config.txt` (holds the token), `upload.log`, `run.log` (the latest run), and
 `work\` (a temporary copy, deleted after each run). Customer data, the upload URL and the
