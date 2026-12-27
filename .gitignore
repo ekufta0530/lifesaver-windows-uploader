@@ -1,6 +1,7 @@
 # Made on the Windows box, never committed
 config.txt
 upload.log
+run.log
 upload.old.log
 work/
 # Optional stand-ins for Windows' own tools

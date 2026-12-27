@@ -76,7 +76,7 @@ Running `upload.bat` twice is harmless: the server recognises data it already ha
 
 | File | What it is |
 |---|---|
-| `upload.bat` | The nightly job: copies the 9 tables, zips them, uploads the zip (retrying 6 times, 5 minutes apart), logs to `upload.log`. |
+| `upload.bat` | The nightly job: copies the 9 tables, zips them, uploads the zip (retrying 6 times, 5 minutes apart), logs to `upload.log`, and sends each run's log to the site so the shop's admins can see whether it worked. |
 | `config.example.txt` | Template for `config.txt`. |
 | `install.bat` | Run as Administrator: creates the two scheduled tasks and locks `config.txt`. Change `AT` at its top for a time other than 02:00. |
 | `uninstall.bat` | Removes the scheduled tasks. |
@@ -84,7 +84,7 @@ Running `upload.bat` twice is harmless: the server recognises data it already ha
 Files uploaded: `ticket.dbf ticket.fpt lifecust.dbf billsum.dbf bill.dbf payment.dbf
 paydetail.dbf moulding.dbf mat.dbf`. Other files in the data folder are ignored.
 
-Made on the Windows box and never in git: `config.txt` (holds the token), `upload.log`, and
+Made on the Windows box and never in git: `config.txt` (holds the token), `upload.log`, `run.log` (the latest run), and
 `work\` (a temporary copy, deleted after each run). Customer data, the upload URL and the
 token never go in this repo.
 

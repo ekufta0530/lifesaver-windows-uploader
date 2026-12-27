@@ -4,12 +4,15 @@ rem to the reporting site's upload address over HTTPS. Settings are in config.tx
 rem The scheduled tasks that install.bat creates run it; you can also run it by hand from a
 rem Command Prompt. It uses curl.exe and tar.exe, which come with Windows 10 (1803 or later) and 11.
 rem A curl.exe or tar.exe put in this folder is used instead of Windows' own.
-rem Everything is logged to upload.log next to this file.
+rem Everything is logged to upload.log next to this file. Each run is also sent to the site
+rem (UPLOAD_URL/log), so the shop's admins can see from the website whether last night's run worked.
 setlocal
 
 set "HERE=%~dp0"
 set "CFG=%HERE%config.txt"
 set "LOG=%HERE%upload.log"
+rem this run's lines; added to upload.log and sent to the site when the run ends
+set "RUNLOG=%HERE%run.log"
 set "WORK=%HERE%work"
 set "STAGE=%HERE%work\tables"
 set "ZIP=%HERE%work\lifesaver.zip"
@@ -22,6 +25,7 @@ set "TRIES=6"
 rem keep the log from growing forever: past about 1 MB it becomes upload.old.log
 if exist "%LOG%" for %%F in ("%LOG%") do if %%~zF GTR 1000000 move /y "%LOG%" "%HERE%upload.old.log" >nul
 >>"%LOG%" echo.
+if exist "%RUNLOG%" del "%RUNLOG%"
 call :log ==== start
 
 rem ---- tools -----------------------------------------------------------------
@@ -55,12 +59,12 @@ if exist "%WORK%" rmdir /s /q "%WORK%"
 mkdir "%STAGE%"
 if not exist "%DATA_DIR%\ticket.dbf" (set "MSG=no ticket.dbf in %DATA_DIR%. Wrong DATA_DIR, or that folder cannot be reached" & goto fail)
 call :log copying from %DATA_DIR%
-robocopy "%DATA_DIR%" "%STAGE%" %TABLES% /R:10 /W:60 /NP /NJH /NJS /NDL /LOG+:"%LOG%" >nul
+robocopy "%DATA_DIR%" "%STAGE%" %TABLES% /R:10 /W:60 /NP /NJH /NJS /NDL /LOG+:"%RUNLOG%" >nul
 if errorlevel 8 (set "MSG=could not copy the tables from %DATA_DIR%. Locked or unreachable, see the robocopy lines above" & goto fail)
 for %%T in (%TABLES%) do if not exist "%STAGE%\%%T" (set "MSG=%%T is missing from %DATA_DIR%" & goto fail)
 
 rem ---- zip -------------------------------------------------------------------
-"%TAR%" -a -c -f "%ZIP%" -C "%STAGE%" %TABLES% 2>>"%LOG%"
+"%TAR%" -a -c -f "%ZIP%" -C "%STAGE%" %TABLES% 2>>"%RUNLOG%"
 if errorlevel 1 (set "MSG=could not zip the tables, see the tar error above" & goto fail)
 for %%F in ("%ZIP%") do set "SIZE=%%~zF"
 if %SIZE% GTR %MAXBYTES% (set "MSG=the zip is %SIZE% bytes, over the 30 MB upload limit" & goto fail)
@@ -73,7 +77,7 @@ set /a TRY+=1
 set "CODE=000"
 if exist "%WORK%\code.txt" del "%WORK%\code.txt"
 if exist "%WORK%\response.txt" del "%WORK%\response.txt"
-"%CURL%" -sS --connect-timeout 30 --max-time 900 -H "Authorization: Bearer %UPLOAD_TOKEN%" -H "Content-Type: application/zip" --data-binary "@%ZIP%" -o "%WORK%\response.txt" -w "%%{http_code}" "%UPLOAD_URL%" >"%WORK%\code.txt" 2>>"%LOG%"
+"%CURL%" -sS --connect-timeout 30 --max-time 900 -H "Authorization: Bearer %UPLOAD_TOKEN%" -H "Content-Type: application/zip" --data-binary "@%ZIP%" -o "%WORK%\response.txt" -w "%%{http_code}" "%UPLOAD_URL%" >"%WORK%\code.txt" 2>>"%RUNLOG%"
 if exist "%WORK%\code.txt" set /p CODE=<"%WORK%\code.txt"
 if "%CODE%"=="201" goto sent
 
@@ -101,19 +105,33 @@ goto fail
 :sent
 call :log OK: uploaded, HTTP 201
 call :response
-if exist "%WORK%" rmdir /s /q "%WORK%"
+call :finish ok
 exit /b 0
 
 :fail
 call :log FAILED: %MSG%
 call :response
-if exist "%WORK%" rmdir /s /q "%WORK%"
+call :finish failed
 exit /b 1
 
 rem ---- helpers ---------------------------------------------------------------
 :log
 echo %*
->>"%LOG%" echo [%DATE% %TIME%] %*
+>>"%RUNLOG%" echo [%DATE% %TIME%] %*
+exit /b 0
+
+:finish
+rem add this run to upload.log, then send it to the site so the admins can see it (status: ok or failed).
+rem Best effort: without curl or settings there is nowhere to send it, and a failed send changes nothing.
+if exist "%WORK%" rmdir /s /q "%WORK%"
+if exist "%RUNLOG%" >>"%LOG%" type "%RUNLOG%"
+if not exist "%RUNLOG%" exit /b 0
+if not exist "%CURL%" exit /b 0
+if not defined UPLOAD_URL exit /b 0
+if not defined UPLOAD_TOKEN exit /b 0
+if /i not "%UPLOAD_URL:~0,8%"=="https://" exit /b 0
+"%CURL%" -sS -f --connect-timeout 20 --max-time 60 -H "Authorization: Bearer %UPLOAD_TOKEN%" -H "Content-Type: text/plain" --data-binary "@%RUNLOG%" -o nul "%UPLOAD_URL%/log?status=%~1" 2>nul
+if errorlevel 1 >>"%LOG%" echo [%DATE% %TIME%] (could not send this run's log to the site; the upload result above still stands)
 exit /b 0
 
 :response
@@ -121,6 +139,6 @@ rem the server's answer, if there was one
 if not exist "%WORK%\response.txt" exit /b 0
 type "%WORK%\response.txt"
 echo.
->>"%LOG%" type "%WORK%\response.txt"
->>"%LOG%" echo.
+>>"%RUNLOG%" type "%WORK%\response.txt"
+>>"%RUNLOG%" echo.
 exit /b 0
