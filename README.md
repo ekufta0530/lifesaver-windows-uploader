@@ -35,16 +35,19 @@ token is a password: anyone who has it can send data for this shop.
    ```
    It takes a minute or two and should end with `OK: uploaded, HTTP 201`.
 
-6. **Schedule.** In the same Administrator Command Prompt:
+6. **Schedule it to run every night (required).** In the same Administrator Command Prompt:
    - data on this PC: `install.bat`
    - data on a network share: `install.bat DOMAIN\user`, with an account that can read the
      share (it asks for the password twice)
 
-   That creates a nightly task at 02:00 and a catch-up task 15 minutes after startup, and
-   locks `config.txt` to administrators and the task's account. Check it with
-   `schtasks /Run /TN "LifeSaver Upload"`: `upload.log` should end with a new `OK` line.
+   This creates two tasks in Task Scheduler: **LifeSaver Upload**, every night at 02:00, and
+   **LifeSaver Upload (startup)**, 15 minutes after Windows starts, which catches up on nights
+   the PC was off. It also locks `config.txt` to administrators and the task's account. For a
+   different time, change `AT` at the top of `install.bat` before running it.
 
-7. **Tell the shop's contact it's running.**
+   Confirm it: `schtasks /Run /TN "LifeSaver Upload"`, wait a minute or two, and check that
+   `upload.log` ends with a new `OK: uploaded` line. Leave the PC on (not asleep) overnight
+   if you can; if it's off at 02:00, the startup task uploads the next time it's turned on.
 
 Please don't test with other data: whatever is sent becomes what the shop's reports show.
 
